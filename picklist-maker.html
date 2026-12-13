@@ -1,0 +1,458 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Picklist maker</title>
+<style>
+  :root { --ink:#16181d; --mute:#6b7280; --line:#e5e7eb; --bg:#f7f7f8; --accent:#111827; }
+  * { box-sizing:border-box; }
+  body { margin:0; font:15px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif; color:var(--ink); background:var(--bg); }
+  header { padding:22px 24px 8px; }
+  h1 { font-size:20px; margin:0 0 4px; letter-spacing:-0.01em; }
+  p.sub { margin:0; color:var(--mute); font-size:13px; }
+  main { display:grid; grid-template-columns:minmax(320px,1fr) minmax(360px,1.2fr); gap:18px; padding:18px 24px 40px; }
+  @media (max-width:860px){ main { grid-template-columns:1fr; } }
+  section { background:#fff; border:1px solid var(--line); border-radius:10px; padding:16px; }
+  h2 { font-size:13px; text-transform:uppercase; letter-spacing:0.06em; color:var(--mute); margin:0 0 12px; }
+  label { display:block; font-size:13px; font-weight:600; margin:12px 0 4px; }
+  textarea, input[type=text], input[type=password] { width:100%; font:13px/1.45 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace; padding:9px 10px; border:1px solid var(--line); border-radius:7px; background:#fff; color:var(--ink); }
+  textarea { min-height:120px; resize:vertical; }
+  .drop { border:1.5px dashed #cbd5e1; border-radius:9px; padding:18px; text-align:center; color:var(--mute); font-size:13px; background:#fbfbfc; }
+  .drop.over { border-color:var(--accent); color:var(--accent); }
+  button { font:inherit; font-weight:600; font-size:13px; padding:9px 13px; border-radius:7px; border:1px solid var(--accent); background:var(--accent); color:#fff; cursor:pointer; }
+  button.ghost { background:#fff; color:var(--accent); }
+  button:disabled { opacity:.45; cursor:not-allowed; }
+  .row { display:flex; gap:8px; flex-wrap:wrap; margin-top:12px; }
+  .hint { font-size:12px; color:var(--mute); margin-top:6px; }
+  .warehouse { border:1px solid var(--line); border-radius:8px; margin-bottom:10px; overflow:hidden; }
+  .warehouse > .head { display:flex; justify-content:space-between; align-items:center; gap:8px; padding:9px 11px; background:#fafafa; border-bottom:1px solid var(--line); font-size:13px; }
+  .warehouse > .head b { font-size:13px; }
+  .warehouse pre { margin:0; padding:11px; font:12.5px/1.6 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace; white-space:pre-wrap; }
+  .pill { font-size:11px; padding:2px 7px; border-radius:99px; background:#eef2f7; color:#475569; font-weight:600; }
+  .pill.ok { background:#e7f6ec; color:#166534; }
+  .pill.bad { background:#fdecec; color:#9f1d1d; }
+  .log { font:12px/1.5 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace; color:#334155; max-height:150px; overflow:auto; white-space:pre-wrap; background:#fbfbfc; border:1px solid var(--line); border-radius:7px; padding:9px; }
+  .error { color:#9f1d1d; font-size:13px; margin-top:8px; }
+  dialog { border:none; border-radius:12px; padding:0; width:min(520px,92vw); box-shadow:0 20px 60px rgba(0,0,0,.25); }
+  dialog .inner { padding:18px; }
+  dialog h3 { margin:0 0 6px; font-size:16px; }
+  dialog .who { font:12.5px ui-monospace,SFMono-Regular,Menlo,Consolas,monospace; color:var(--mute); margin-bottom:10px; word-break:break-all; }
+  dialog pre { background:#f6f7f9; border:1px solid var(--line); border-radius:8px; padding:11px; font:12.5px/1.7 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace; white-space:pre-wrap; max-height:320px; overflow:auto; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Picklist maker</h1>
+  <p class="sub">One sheet in, one formatted picking message per warehouse out. Nothing is sent until you approve it.</p>
+</header>
+<main>
+  <div>
+    <section>
+      <h2>1. The sheet</h2>
+      <div id="drop" class="drop">Drop a .csv here, or paste rows below</div>
+      <label for="sheet">Sheet text (headers: warehouse, sku, size, qty)</label>
+      <textarea id="sheet" spellcheck="false" placeholder="warehouse,sku,size,qty
+Hub One,ABBF-2600-Yellow,250X225 cm,1"></textarea>
+      <div class="row">
+        <button id="parse">Build picklists</button>
+        <button id="demo" class="ghost">Load sample sheet</button>
+      </div>
+      <div id="parseError" class="error"></div>
+    </section>
+
+    <section style="margin-top:18px">
+      <h2>2. Brand by SKU prefix</h2>
+      <label for="prefixes">Prefix to brand, one per line</label>
+      <textarea id="prefixes" spellcheck="false" style="min-height:96px"></textarea>
+      <div class="hint">The prefix decides, not the length of a brand name. The longest matching prefix wins, so a longer prefix can never be shadowed by a shorter one.</div>
+    </section>
+
+    <section style="margin-top:18px">
+      <h2>3. Sending (optional)</h2>
+      <label for="token">Bot token</label>
+      <input id="token" type="password" autocomplete="off" placeholder="paste the bot token">
+      <div class="row">
+        <button id="saveToken" class="ghost">Save token</button>
+        <button id="checkGroups" class="ghost">Check my groups</button>
+      </div>
+      <div id="groupList" class="hint"></div>
+      <div id="log" class="log" style="margin-top:10px"></div>
+    </section>
+  </div>
+
+  <div>
+    <section>
+      <h2>4. Preview and send</h2>
+      <div id="output" class="hint">Nothing built yet.</div>
+    </section>
+  </div>
+</main>
+
+<dialog id="confirm">
+  <div class="inner">
+    <h3>Send this to <span id="confirmWh"></span>?</h3>
+    <div class="who" id="confirmWho"></div>
+    <pre id="confirmBody"></pre>
+    <div class="row" style="justify-content:flex-end">
+      <button class="ghost" id="cancelSend">Cancel</button>
+      <button id="doSend">Send</button>
+    </div>
+  </div>
+</dialog>
+
+<script>
+(function () {
+  "use strict";
+
+  var DEFAULT_PREFIXES = "AB=Northline\nABC=Cedar & Co\nCD=Eastline\nEF=Grove Home\nGH=Harbour";
+  var store = {
+    get: function (k, d) { try { var v = localStorage.getItem("picklist." + k); return v === null ? d : v; } catch (e) { return d; } },
+    set: function (k, v) { try { localStorage.setItem("picklist." + k, v); } catch (e) {} }
+  };
+
+  var el = function (id) { return document.getElementById(id); };
+  var state = { groups: [], built: [], wiring: {} };
+
+  function log(msg) {
+    var box = el("log");
+    box.textContent = (box.textContent ? box.textContent + "\n" : "") + msg;
+    box.scrollTop = box.scrollHeight;
+  }
+
+  // ---------- parsing ----------
+  function splitLines(text) {
+    return text.replace(/\r\n?/g, "\n").split("\n").filter(function (l) { return l.trim() !== ""; });
+  }
+
+  function detectDelimiter(line) {
+    if (line.indexOf("\t") > -1) return "\t";
+    if (line.indexOf(";") > -1 && line.indexOf(",") === -1) return ";";
+    return ",";
+  }
+
+  function parseSheet(text) {
+    var lines = splitLines(text);
+    if (!lines.length) throw new Error("The sheet is empty.");
+    var delim = detectDelimiter(lines[0]);
+    var header = lines[0].split(delim).map(function (h) { return h.trim().toLowerCase(); });
+    var need = ["warehouse", "sku", "qty"];
+    need.forEach(function (n) {
+      if (header.indexOf(n) === -1) throw new Error('Missing column "' + n + '". Headers found: ' + header.join(", "));
+    });
+    var ix = {
+      warehouse: header.indexOf("warehouse"),
+      sku: header.indexOf("sku"),
+      size: header.indexOf("size"),
+      qty: header.indexOf("qty")
+    };
+    var rows = [];
+    for (var i = 1; i < lines.length; i++) {
+      var cells = lines[i].split(delim);
+      var wh = (cells[ix.warehouse] || "").trim();
+      var sku = (cells[ix.sku] || "").trim();
+      if (!wh && !sku) continue;
+      var qtyRaw = (cells[ix.qty] || "").trim();
+      var qty = parseInt(qtyRaw, 10);
+      rows.push({
+        warehouse: wh,
+        sku: sku,
+        size: ix.size > -1 ? (cells[ix.size] || "").trim() : "",
+        qty: isNaN(qty) ? 1 : qty,
+        line: i + 1
+      });
+    }
+    if (!rows.length) throw new Error("No rows under the header.");
+    return rows;
+  }
+
+  function parsePrefixes(text) {
+    var map = [];
+    splitLines(text).forEach(function (l) {
+      var p = l.split("=");
+      if (p.length < 2) return;
+      var prefix = p[0].trim().toUpperCase();
+      var brand = p.slice(1).join("=").trim();
+      if (prefix && brand) map.push({ prefix: prefix, brand: brand });
+    });
+    map.sort(function (a, b) { return b.prefix.length - a.prefix.length; });
+    return map;
+  }
+
+  function brandFor(sku, map) {
+    var up = sku.toUpperCase();
+    for (var i = 0; i < map.length; i++) {
+      if (up.indexOf(map[i].prefix) === 0) return map[i].brand;
+    }
+    return "";
+  }
+
+  // ---------- message building ----------
+  function pieceText(row, brand) {
+    var lines = ["Pcs - " + row.qty];
+    if (row.size) lines.push("Size - " + row.size);
+    lines.push("Brand - " + (brand || "unknown"));
+    lines.push(row.sku);
+    return lines.join("\n");
+  }
+
+  function build(rows, prefixMap) {
+    var byWarehouse = {};
+    var unknown = [];
+    rows.forEach(function (r) {
+      var brand = brandFor(r.sku, prefixMap);
+      if (!brand) unknown.push(r);
+      var key = r.warehouse || "(no warehouse)";
+      if (!byWarehouse[key]) byWarehouse[key] = { warehouse: key, pieces: [], total: 0 };
+      byWarehouse[key].pieces.push(pieceText(r, brand));
+      byWarehouse[key].total += r.qty;
+    });
+    return Object.keys(byWarehouse).map(function (k) { return byWarehouse[k]; }).concat(unknown.length ? [{ unknown: unknown }] : []);
+  }
+
+  // Bold only the quantity and the size. Telegram Markdown.
+  function toTelegram(body) {
+    return body.split("\n").map(function (line) {
+      var m = line.match(/^(Pcs|Size) - (.+)$/);
+      return m ? m[1] + " - *" + m[2] + "*" : line;
+    }).join("\n");
+  }
+
+  function stripMarkers(body) {
+    return body.replace(/\*/g, "");
+  }
+
+  function render() {
+    var out = el("output");
+    out.innerHTML = "";
+    if (!state.built.length) { out.textContent = "Nothing built yet."; return; }
+
+    state.built.forEach(function (wh, index) {
+      if (wh.unknown) {
+        var warn = document.createElement("div");
+        warn.className = "error";
+        warn.textContent = wh.unknown.length + " piece(s) have a SKU prefix with no brand: " +
+          wh.unknown.map(function (r) { return r.sku; }).join(", ");
+        out.appendChild(warn);
+        return;
+      }
+      var card = document.createElement("div");
+      card.className = "warehouse";
+
+      var head = document.createElement("div");
+      head.className = "head";
+      var name = document.createElement("span");
+      name.innerHTML = "<b>" + escapeHtml(wh.warehouse) + "</b> <span class=\"pill\">" + wh.pieces.length + " lines</span> <span class=\"pill\">" + wh.total + " pcs</span>";
+      var groupPill = document.createElement("span");
+      groupPill.className = "pill";
+      groupPill.id = "group-" + index;
+      groupPill.textContent = "no group";
+      head.appendChild(name);
+      head.appendChild(groupPill);
+
+      var pre = document.createElement("pre");
+      pre.textContent = wh.pieces.join("\n\n");
+
+      var actions = document.createElement("div");
+      actions.className = "head";
+      var copy = document.createElement("button");
+      copy.className = "ghost";
+      copy.textContent = "Copy picklist text";
+      copy.onclick = function () {
+        navigator.clipboard.writeText(wh.pieces.join("\n\n"));
+        copy.textContent = "Copied";
+        setTimeout(function () { copy.textContent = "Copy picklist text"; }, 1500);
+      };
+      var send = document.createElement("button");
+      send.textContent = "Send to this warehouse";
+      send.disabled = true;
+      send.id = "send-" + index;
+      send.onclick = function () { askConfirm(index); };
+      actions.appendChild(copy);
+      actions.appendChild(send);
+
+      card.appendChild(head);
+      card.appendChild(pre);
+      card.appendChild(actions);
+      out.appendChild(card);
+    });
+
+    if (state.groups.length) wireGroups();
+  }
+
+  function escapeHtml(s) {
+    return String(s).replace(/[&<>"']/g, function (c) {
+      return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c];
+    });
+  }
+
+  // ---------- telegram ----------
+  function token() { return el("token").value.trim() || store.get("token", ""); }
+
+  function api(method, payload) {
+    var t = token();
+    if (!t) return Promise.reject(new Error("No bot token saved."));
+    return fetch("https://api.telegram.org/bot" + t + "/" + method, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload || {})
+    }).then(function (r) { return r.json(); }).then(function (j) {
+      if (!j.ok) throw new Error(j.description || "Telegram refused the call.");
+      return j.result;
+    });
+  }
+
+  function checkGroups() {
+    log("Checking groups the bot has been added to...");
+    api("getUpdates", { limit: 100, allowed_updates: ["message"] }).then(function (updates) {
+      var seen = {};
+      state.groups = [];
+      updates.forEach(function (u) {
+        var chat = u.message && u.message.chat;
+        if (!chat || (chat.type !== "group" && chat.type !== "supergroup")) return;
+        if (seen[chat.id]) return;
+        seen[chat.id] = true;
+        state.groups.push({ id: chat.id, title: chat.title || "(untitled group)" });
+      });
+      log(state.groups.length + " group(s) found: " + state.groups.map(function (g) { return g.title; }).join(", "));
+      log("Telegram hands each update out once. If a group is missing, send the bot a message in it, then check again.");
+      render();
+      renderGroupPicker();
+    }).catch(function (e) { log("Group check failed: " + e.message); });
+  }
+
+  function renderGroupPicker() {
+    var box = el("groupList");
+    box.innerHTML = "";
+    if (!state.groups.length) { box.textContent = "No groups yet."; return; }
+    var pick = document.createElement("div");
+    pick.textContent = "Wire a group to a warehouse from each warehouse card.";
+    box.appendChild(pick);
+  }
+
+  // A group may only be wired to a warehouse whose name it matches, and one
+  // group may never serve two warehouses. Anything else is refused, not guessed.
+  function wireGroups() {
+    var used = {};
+    state.built.forEach(function (wh, index) {
+      if (wh.unknown) return;
+      var pill = el("group-" + index);
+      var button = el("send-" + index);
+      if (!pill || !button) return;
+
+      var matches = state.groups.filter(function (g) {
+        return g.title.toLowerCase().indexOf(wh.warehouse.toLowerCase()) > -1;
+      });
+
+      if (!matches.length) {
+        pill.className = "pill bad";
+        pill.textContent = "no group matches this warehouse";
+        button.disabled = true;
+        button.title = "Add the bot to that warehouse's group, then check my groups again.";
+        return;
+      }
+      var free = matches.filter(function (g) { return !used[g.id]; });
+      if (!free.length) {
+        pill.className = "pill bad";
+        pill.textContent = "its matching group is already used by another warehouse";
+        button.disabled = true;
+        return;
+      }
+      var group = free[0];
+      used[group.id] = wh.warehouse;
+      state.wiring[index] = group;
+      pill.className = "pill ok";
+      pill.textContent = group.title + " · " + group.id;
+      button.disabled = false;
+    });
+  }
+
+  function askConfirm(index) {
+    var wh = state.built[index];
+    var group = state.wiring[index];
+    if (!group) return;
+    el("confirmWh").textContent = wh.warehouse;
+    el("confirmWho").textContent = group.title + " · chat id " + group.id;
+    el("confirmBody").textContent = toTelegram(wh.pieces.join("\n\n")).replace(/\*/g, "");
+    var dlg = el("confirm");
+    dlg.dataset.index = String(index);
+    if (dlg.showModal) dlg.showModal();
+  }
+
+  function send(index) {
+    var wh = state.built[index];
+    var group = state.wiring[index];
+    if (!group) { log("Refused: no group wired to " + wh.warehouse); return; }
+    var body = toTelegram(wh.pieces.join("\n\n"));
+    api("sendMessage", { chat_id: group.id, text: body, parse_mode: "Markdown" })
+      .then(function () { log("Sent " + wh.pieces.length + " pieces to " + group.title + "."); })
+      .catch(function (e) {
+        log("Formatted send failed (" + e.message + "). Resending as plain text.");
+        return api("sendMessage", { chat_id: group.id, text: stripMarkers(body) })
+          .then(function () { log("Sent plain text to " + group.title + "."); })
+          .catch(function (e2) { log("Plain send also failed: " + e2.message); });
+      });
+  }
+
+  // ---------- wiring up ----------
+  el("prefixes").value = store.get("prefixes", DEFAULT_PREFIXES);
+  el("token").value = store.get("token", "");
+
+  el("parse").onclick = function () {
+    el("parseError").textContent = "";
+    try {
+      var rows = parseSheet(el("sheet").value);
+      var map = parsePrefixes(el("prefixes").value);
+      if (!map.length) throw new Error("Add at least one brand prefix, in the form PREFIX=Brand.");
+      store.set("prefixes", el("prefixes").value);
+      state.built = build(rows, map);
+      render();
+    } catch (e) {
+      el("parseError").textContent = e.message;
+    }
+  };
+
+  el("saveToken").onclick = function () {
+    store.set("token", el("token").value.trim());
+    log("Token saved in this browser only.");
+  };
+
+  el("checkGroups").onclick = checkGroups;
+  el("cancelSend").onclick = function () { el("confirm").close(); };
+  el("doSend").onclick = function () {
+    var dlg = el("confirm");
+    dlg.close();
+    send(parseInt(dlg.dataset.index, 10));
+  };
+
+  el("demo").onclick = function () {
+    el("sheet").value = [
+      "warehouse,sku,size,qty",
+      "Hub One,ABBF-2600-Yellow,250X225 cm,1",
+      "Hub One,ABBF-2600-Yellow,250X225 cm,2",
+      "Hub One,ABCQ-1174-Grey,,1",
+      "Hub Two,CDMX-1187-Blue-XXL,220X240 cm,1",
+      "Hub Two,GHBF-2812-Grey,250X225 cm,3",
+      "Hub Three,ABCQ-1174-Grey,200X200 cm,2",
+      "Hub Four,ABWCP-0042-Set,250X225 cm,1"
+    ].join("\n");
+  };
+
+  var drop = el("drop");
+  ["dragenter", "dragover"].forEach(function (ev) {
+    drop.addEventListener(ev, function (e) { e.preventDefault(); drop.classList.add("over"); });
+  });
+  ["dragleave", "drop"].forEach(function (ev) {
+    drop.addEventListener(ev, function (e) { e.preventDefault(); drop.classList.remove("over"); });
+  });
+  drop.addEventListener("drop", function (e) {
+    var file = e.dataTransfer.files && e.dataTransfer.files[0];
+    if (!file) return;
+    var reader = new FileReader();
+    reader.onload = function () { el("sheet").value = String(reader.result || ""); };
+    reader.readAsText(file);
+  });
+})();
+</script>
+</body>
+</html>
