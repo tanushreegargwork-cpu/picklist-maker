@@ -44,4 +44,4 @@ The production copy runs on a real brand's live sheet, so this build ships with 
 
 ## Credit
 
-Built with AI assistants at the owner's direction: the rules, the message format and the failure cases came from the person doing the dispatch work; the code was written with AI assistance and reviewed against real sheets before it was used.
+Built with AI assistants under my direction: the rules, the message format and the failure cases came from the person doing the dispatch work; the code was written with AI assistance and reviewed against real sheets before it was used.
